@@ -43,5 +43,3 @@ Route::middleware(['auth:sanctum', 'role:hr'])->group( function () {
     Route::get('/hr/pending', [HRLeaveContoller::class, 'hrPendingRequests']);
     Route::post('/hr/validate/{id}', [HRLeaveContoller::class, 'hrValidate']);
 });
-
-
