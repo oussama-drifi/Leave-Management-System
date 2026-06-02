@@ -13,50 +13,62 @@ class UserSeeder extends Seeder
      * Run the database seeds.
      */
 
-        // Create an HR Manager first
     public function run(): void
     {
-        DB::table('users')->insert([
-            // HR
-            // Manager
-            [
+        // Step 1: Insert supervisors first (no supervisor_id dependency)
+        $ahmed = DB::table('users')->insertGetId([
             'name'         => 'Ahmed supervisor',
             'email'        => 'ahmed@supervisor.com',
             'password'     => Hash::make('password'),
             'role'         => 'supervisor',
-            'id_service'   => 2, // IT
-            'supervisor_id'=> 2,
+            'id_service'   => 2,
+            'supervisor_id'=> null,
             'created_at'   => now(),
             'updated_at'   => now(),
-            ],
-            [
-            'name'         => 'kenza supervisor',
+        ]);
+
+        $kenza = DB::table('users')->insertGetId([
+            'name'         => 'Kenza supervisor',
             'email'        => 'kenza@supervisor.com',
             'password'     => Hash::make('password'),
             'role'         => 'supervisor',
-            'id_service'   => 2, // IT
-            'supervisor_id'=> 2,
+            'id_service'   => 2,
+            'supervisor_id'=> null,
             'created_at'   => now(),
             'updated_at'   => now(),
-            ],
+        ]);
+
+        // Step 2: Insert an HR user
+        DB::table('users')->insert([
+            'name'         => 'HR Manager',
+            'email'        => 'hr@company.com',
+            'password'     => Hash::make('password'),
+            'role'         => 'hr',
+            'id_service'   => 1,
+            'supervisor_id'=> null,
+            'created_at'   => now(),
+            'updated_at'   => now(),
+        ]);
+
+        // Step 3: Insert employees referencing real supervisor IDs
+        DB::table('users')->insert([
             [
                 'name'         => 'Sara employee',
-                'email'        => 'sara@hemployee.com',
+                'email'        => 'sara@employee.com',
                 'password'     => Hash::make('password'),
                 'role'         => 'employee',
-                'id_service'   => 1, // Human Resources
-                'supervisor_id'=> 4,
+                'id_service'   => 1,
+                'supervisor_id'=> $ahmed,
                 'created_at'   => now(),
                 'updated_at'   => now(),
             ],
-            // Employees
             [
                 'name'         => 'Youssef Employee',
                 'email'        => 'youssef@employee.com',
                 'password'     => Hash::make('password'),
                 'role'         => 'employee',
-                'id_service'   => 2, // IT
-                'supervisor_id'=> 4, // Ahmed is his manager
+                'id_service'   => 2,
+                'supervisor_id'=> $ahmed,
                 'created_at'   => now(),
                 'updated_at'   => now(),
             ],
@@ -65,39 +77,38 @@ class UserSeeder extends Seeder
                 'email'        => 'karim@employee.com',
                 'password'     => Hash::make('password'),
                 'role'         => 'employee',
-                'id_service'   => 2, // IT
-                'supervisor_id'=> 4, // Ahmed is his manager
+                'id_service'   => 2,
+                'supervisor_id'=> $ahmed,
                 'created_at'   => now(),
                 'updated_at'   => now(),
             ],
             [
-                'name'         => 'otman employee',
-                'email'        => 'otman@hemployee.com',
+                'name'         => 'Otman employee',
+                'email'        => 'otman@employee.com',
                 'password'     => Hash::make('password'),
                 'role'         => 'employee',
-                'id_service'   => 1, // Human Resources
-                'supervisor_id'=> 5,
+                'id_service'   => 1,
+                'supervisor_id'=> $kenza,
                 'created_at'   => now(),
                 'updated_at'   => now(),
             ],
-            // Employees
             [
-                'name'         => 'hatim Employee',
+                'name'         => 'Hatim Employee',
                 'email'        => 'hatim@employee.com',
                 'password'     => Hash::make('password'),
                 'role'         => 'employee',
-                'id_service'   => 2, // IT
-                'supervisor_id'=> 5, // Ahmed is his manager
+                'id_service'   => 2,
+                'supervisor_id'=> $kenza,
                 'created_at'   => now(),
                 'updated_at'   => now(),
             ],
             [
-                'name'         => 'yassmin Employee',
+                'name'         => 'Yassmin Employee',
                 'email'        => 'yassmin@employee.com',
                 'password'     => Hash::make('password'),
                 'role'         => 'employee',
-                'id_service'   => 2, // IT
-                'supervisor_id'=> 5, // Ahmed is his manager
+                'id_service'   => 2,
+                'supervisor_id'=> $kenza,
                 'created_at'   => now(),
                 'updated_at'   => now(),
             ],

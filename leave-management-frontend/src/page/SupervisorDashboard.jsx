@@ -32,10 +32,10 @@ const SupervisorDashboard = () => {
             notifications={notifications}
             fetchNotifications={fetchNotification} // Cleaned up the prop name typo too
         >
-            <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100">
-                <div className="mb-6">
-                    <h2 className="text-lg font-black text-gray-800 tracking-tight">Team Leave Requests</h2>
-                    <p className="text-xs text-gray-400 mt-1">Review, approve, or reject pending leave applications from your subordinates.</p>
+            <div className="bg-white rounded-xl border border-zinc-200 shadow-sm p-6">
+                <div className="mb-5">
+                    <h2 className="text-sm font-semibold text-zinc-900">Team Leave Requests</h2>
+                    <p className="text-xs text-zinc-400 mt-0.5">Review, approve, or reject pending leave applications from your team.</p>
                 </div>
                 
                 {/* 💡 FIX 2: Used optional chaining (user?.role) to prevent errors during boot load frames */}

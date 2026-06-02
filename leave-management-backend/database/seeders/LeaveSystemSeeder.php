@@ -35,17 +35,24 @@ class LeaveSystemSeeder extends Seeder
 
         DB::table('leave_types')->insert($types);
 
-        // 2. Assign Balances for User ID 1 (Assuming User 1 exists)
-        // We only add balances for types where 'is_balance_based' is true
-        $annualLeaveId = DB::table('leave_types')->where('name', 'Annual Leave')->value('id');
-        
-        DB::table('leave_balances')->insert([
-            'user_id' => 3,
-            'leave_type_id' => $annualLeaveId,
-            'remaining_days' => 18, // Matches the default_days
-            'used_days' => 0,
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
+        // 2. Assign balances for all users for balance-based leave types
+        $balanceBasedTypes = DB::table('leave_types')->where('is_balance_based', true)->get();
+        $users = DB::table('users')->get();
+
+        $balances = [];
+        foreach ($users as $user) {
+            foreach ($balanceBasedTypes as $type) {
+                $balances[] = [
+                    'user_id'       => $user->id,
+                    'leave_type_id' => $type->id,
+                    'remaining_days'=> $type->default_days,
+                    'used_days'     => 0,
+                    'created_at'    => now(),
+                    'updated_at'    => now(),
+                ];
+            }
+        }
+
+        DB::table('leave_balances')->insert($balances);
     }
 }

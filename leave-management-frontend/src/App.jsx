@@ -6,6 +6,7 @@ import ProtectedRoute from "./routes/ProtectedRoute";
 import DashboardPage from "./page/DashboardPage";
 import CompanyHoliday from "./page/CompanyHoliday";
 import TeamPage from "./page/TeamPage";
+import HrDashboardPage from "./page/HrDashboard";
 function App() {
     return (
         <Routes> {/* 💡 NO <BrowserRouter> wrap here! Only start with <Routes> */}
@@ -54,6 +55,16 @@ function App() {
                         <TeamPage />
                     </ProtectedRoute>
                 } 
+            />
+
+            {/* HR Workspace */}
+            <Route
+                path="/hr"
+                element={
+                    <ProtectedRoute role={['hr']}>
+                        <SupervisorDashboard />
+                    </ProtectedRoute>
+                }
             />
 
             {/* Fallback Redirect */}

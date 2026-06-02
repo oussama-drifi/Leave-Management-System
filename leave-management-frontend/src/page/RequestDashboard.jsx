@@ -39,7 +39,7 @@ const RequestDashboard = () => {
         <DashboardLayout 
             unreadCount={unreadCount} 
             notifications={notifications} 
-            fetchNotificationData={fetchData}
+            fetchNotifications={fetchData}
         >
             {/* core Workspace Table Content (Injected directly down in bottom right) */}
             <div className="w-full overflow-hidden">
