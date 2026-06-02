@@ -1,73 +1,43 @@
 import { Routes, Route, Navigate } from "react-router-dom";
-import RequestDashboard from "./page/RequestDashboard";
-import SupervisorDashboard from "./page/SupervisorDashboard";
-import Login from "./page/LoginPage";
-import ProtectedRoute from "./routes/ProtectedRoute"; 
+import ProtectedRoute from "./routes/ProtectedRoute";
+import LoginPage from "./page/LoginPage";
 import DashboardPage from "./page/DashboardPage";
+import RequestDashboard from "./page/RequestDashboard";
+import DocumentsPage from "./page/DocumentsPage";
+import SupervisorDashboard from "./page/SupervisorDashboard";
+import HrLeavePage from "./page/HrDashboard";
+import HrDocumentsPage from "./page/HrDocumentsPage";
+import HrEmployeesPage from "./page/HrEmployeesPage";
 import CompanyHoliday from "./page/CompanyHoliday";
 import TeamPage from "./page/TeamPage";
-import HrDashboardPage from "./page/HrDashboard";
+
+const All   = ['employee', 'supervisor', 'hr'];
+const SupHr = ['supervisor', 'hr'];
+
+const Guard = ({ roles, children }) => <ProtectedRoute role={roles}>{children}</ProtectedRoute>;
+
 function App() {
     return (
-        <Routes> {/* 💡 NO <BrowserRouter> wrap here! Only start with <Routes> */}
-            {/* Public Auth Gateway */}
-            <Route path="/login" element={<Login />} />
+        <Routes>
+            <Route path="/login" element={<LoginPage />} />
 
-            {/* Protected Supervisor Workspaces */}
-            <Route 
-                path="/supervisor/requests" 
-                element={
-                    <ProtectedRoute role={['supervisor', 'hr']}>
-                        <SupervisorDashboard />
-                    </ProtectedRoute>
-                } 
-            />
+            {/* Shared */}
+            <Route path="/dashboard"    element={<Guard roles={All}><DashboardPage /></Guard>} />
+            <Route path="/team"         element={<Guard roles={All}><TeamPage /></Guard>} />
+            <Route path="/holidays"     element={<Guard roles={All}><CompanyHoliday /></Guard>} />
 
-            {/* Standard Employee Workspaces */}
-            <Route 
-                path="/my-requests" 
-                element={
-                    <ProtectedRoute role={['employee', 'supervisor', 'hr']}>
-                        <RequestDashboard />
-                    </ProtectedRoute>
-                } 
-            />
-            <Route 
-                path="/dashboard" 
-                element={
-                    <ProtectedRoute role={['employee', 'supervisor', 'hr']}>
-                        <DashboardPage />
-                    </ProtectedRoute>
-                } 
-            />
-            <Route 
-                path="/holidays" 
-                element={
-                    <ProtectedRoute role={['employee', 'supervisor', 'hr']}>
-                        <CompanyHoliday />
-                    </ProtectedRoute>
-                } 
-            />
-            <Route 
-                path="/employee" 
-                element={
-                    <ProtectedRoute role={['employee', 'supervisor', 'hr']}>
-                        <TeamPage />
-                    </ProtectedRoute>
-                } 
-            />
+            {/* Employee + Supervisor */}
+            <Route path="/my-requests"  element={<Guard roles={All}><RequestDashboard /></Guard>} />
+            <Route path="/my-documents" element={<Guard roles={All}><DocumentsPage /></Guard>} />
 
-            {/* HR Workspace */}
-            <Route
-                path="/hr"
-                element={
-                    <ProtectedRoute role={['hr']}>
-                        <SupervisorDashboard />
-                    </ProtectedRoute>
-                }
-            />
+            {/* Supervisor */}
+            <Route path="/supervisor"   element={<Guard roles={SupHr}><SupervisorDashboard /></Guard>} />
 
-            {/* Fallback Redirect */}
+            {/* HR */}
+            <Route path="/hr/leave"      element={<Guard roles={['hr']}><HrLeavePage /></Guard>} />
+            <Route path="/hr/documents"  element={<Guard roles={['hr']}><HrDocumentsPage /></Guard>} />
+            <Route path="/hr/employees"  element={<Guard roles={['hr']}><HrEmployeesPage /></Guard>} />
+
             <Route path="*" element={<Navigate to="/dashboard" replace />} />
         </Routes>
     );

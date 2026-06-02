@@ -1,41 +1,22 @@
 import api from "../api/axios";
 
-export const getLeaveTypes = async () => {
-    return await api.get("/api/leave-types")
-}
+// Leave
+export const getLeaveTypes          = ()      => api.get("/api/leave-types");
+export const getMyBalances          = ()      => api.get("/api/my-balances");
+export const getMyRequests          = ()      => api.get("/api/my-leave-requests");
+export const postLeaveRequest       = (data)  => api.post("/api/leave-requests", data);
+export const cancelLeaveRequest     = (id)    => api.patch(`/api/leave-requests/${id}/cancel`);
 
-export const getMyBalances = async () => {
-    return await api.get("/api/my-balances");
-};
+// Dashboard / team / holidays
+export const dashboardData          = ()      => api.get("/api/dashboard-data");
+export const getTeam                = ()      => api.get("/api/team");
+export const holidays               = ()      => api.get("/api/company-holidays");
 
-export const getMyRequests = async () => {
-    return await api.get("/api/my-leave-requests");
-};
+// Notifications
+export const getMyNotifications     = ()      => api.get("/api/my-notifications");
+export const readNotification       = (id)    => api.post(`/api/notifications/${id}/read`);
 
-export const getMyNotifications = async () => {
-    return await api.get("/api/my-notifications");
-};
-
-export const postLeaveRequest = async (request) => {
-    return await api.post("/api/leave-requests",request)
-}
-
-export const postReadNotification = async (id) => {
-    return await api.post(`api/notifications/${id}/read`)
-}
-
-export const dashboardData = async () => {
-    return await api.get('api/dashboard-data')
-}
-
-export const holidays = async () => {
-    return await api.get('api/company-holidays')
-}
-
-export const readNotification = async (id) => {
-    return await api.post(`api/notifications/${id}/read`)
-}
-
-export const getTeam = async () => {
-    return await api.get("/api/team-work");
-};
+// Document requests
+export const getAvailableDocuments  = ()      => api.get("/api/documents");
+export const getMyDocumentRequests  = ()      => api.get("/api/my-document-requests");
+export const postDocumentRequest    = (data)  => api.post("/api/document-requests", data);

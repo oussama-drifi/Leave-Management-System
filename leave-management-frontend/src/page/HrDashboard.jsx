@@ -1,164 +1,114 @@
-import { useState, useEffect } from "react";
-import { hrPendingRequests, hrValidate } from "../services/hrService";
+import { useEffect, useState } from "react";
+import { hrPendingRequests, hrApprove, hrReject } from "../services/hrService";
+import { useNotifications } from "../hooks/useNotifications";
+import DashboardLayout from "../layouts/DashboardLayout";
 
-const HRDashboard = () => {
-    const [requests, setRequests] = useState([]);
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState(null);
-    const [actionLoading, setActionLoading] = useState(null);
+export default function HrLeavePage() {
+    const { notifications, unreadCount, fetchNotifications } = useNotifications();
+    const [requests, setRequests]   = useState([]);
+    const [loading, setLoading]     = useState(true);
+    const [rejectId, setRejectId]   = useState(null);
+    const [reason, setReason]       = useState("");
+    const [busy, setBusy]           = useState(false);
+    const [error, setError]         = useState("");
 
-    const fetchRequests = async () => {
-        try {
-            const res = await hrPendingRequests();
-            setRequests(res.data.hr_pending);
-            console.log(res.data.hr_pending)
-        } catch {
-            setError("Failed to load pending requests.");
-        } finally {
-            setLoading(false);
-        }
+    const load = () => {
+        setLoading(true);
+        hrPendingRequests()
+            .then(r => setRequests(r.data.pending ?? []))
+            .catch(() => {})
+            .finally(() => setLoading(false));
     };
 
-    useEffect(() => {
-        fetchRequests();
-    }, []);
+    useEffect(() => { load(); }, []);
 
-    const handleAction = async (id, action) => {
-        setActionLoading(id + action);
-        try {
-            await hrValidate(id, action);
-            setRequests((prev) => prev.filter((r) => r.id !== id));
-        } catch{
-            alert("Action failed. Please try again.");
-        } finally {
-            setActionLoading(null);
-        }
+    const approve = async (id) => {
+        setBusy(true);
+        try { await hrApprove(id); load(); fetchNotifications(); }
+        catch (err) { setError(err.response?.data?.error ?? "Failed."); }
+        setBusy(false);
     };
 
-    // ─── Loading State inside Table Boundary ─────────────────────
-    if (loading) {
-        return (
-            <div className="flex items-center justify-center h-48">
-                <div className="w-8 h-8 border-4 border-gray-100 border-t-[#0082c3] rounded-full animate-spin" />
-            </div>
-        );
-    }
+    const submitReject = async () => {
+        if (!reason.trim()) return;
+        setBusy(true);
+        try { await hrReject(rejectId, reason); setRejectId(null); setReason(""); load(); fetchNotifications(); }
+        catch (err) { setError(err.response?.data?.error ?? "Failed."); }
+        setBusy(false);
+    };
 
-    // ─── Error State inside Table Boundary ───────────────────────
-    if (error) {
-        return (
-            <div className="flex items-center justify-center h-48">
-                <p className="text-red-500 text-xs font-semibold">{error}</p>
-            </div>
-        );
-    }
-
-    // ─── Empty State ─────────────────────────────────────────────
-    if (requests.length === 0) {
-        return (
-            <div className="flex flex-col items-center justify-center py-12 text-gray-400">
-                <svg className="w-10 h-10 mb-2 text-gray-200" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
-                </svg>
-                <p className="text-xs font-bold text-gray-500">No pending requests</p>
-                <p className="text-[11px] text-gray-400 mt-0.5">All applications have been successfully evaluated.</p>
-            </div>
-        );
-    }
-
-    // ─── Table Element Core Data ─────────────────────────────────
     return (
-        <div className="overflow-x-auto w-full -mx-6">
-            <table className="w-full min-w-[800px] text-left border-collapse">
-                <thead>
-                    <tr className="bg-gray-50/70 border-b border-gray-100 text-[11px] font-bold text-gray-500 uppercase tracking-wider">
-                        <th className="py-3.5 px-6">Employee</th>
-                        <th className="py-3.5 px-6">Approved By</th>
-                        <th className="py-3.5 px-6">Category</th>
-                        <th className="py-3.5 px-6">Duration</th>
-                        <th className="py-3.5 px-6">Days</th>
-                        <th className="py-3.5 px-6">Reason</th>
-                        <th className="py-3.5 px-6 text-right">Actions</th>
-                    </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-50 text-sm">
-                    {requests.map((req) => (
-                        <tr key={req.id} className="hover:bg-gray-50/40 transition-colors group">
-                            {/* Employee Identity */}
-                            <td className="py-4 px-6">
-                                <span className="font-semibold text-gray-800 tracking-tight group-hover:text-[#0082c3] transition-colors">
-                                    {req.employee_name}
-                                </span>
-                            </td>
+        <DashboardLayout notifications={notifications} unreadCount={unreadCount} fetchNotifications={fetchNotifications}>
+            <div className="space-y-4">
 
-                            {/* Manager/Supervisor Initials Avatar Badge */}
-                            <td className="py-4 px-6">
-                                <div className="flex items-center gap-2.5">
-                                    <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-sky-50 border border-sky-100 text-[#0082c3] text-[10px] font-bold shrink-0">
-                                        {req.supervisor_who_approved
-                                            ?.split(" ")
-                                            .map((n) => n[0])
-                                            .join("")
-                                            .slice(0, 2)
-                                            .toUpperCase()}
-                                    </span>
-                                    <span className="text-xs font-medium text-gray-600">
-                                        {req.supervisor_who_approved}
-                                    </span>
-                                </div>
-                            </td>
+                {error && (
+                    <div className="px-4 py-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-600 flex items-center justify-between">
+                        {error}<button onClick={() => setError("")} className="text-red-400 hover:text-red-600">✕</button>
+                    </div>
+                )}
 
-                            {/* Category Type */}
-                            <td className="py-4 px-6">
-                                <span className="text-xs font-semibold text-gray-500 bg-gray-100/80 px-2 py-1 rounded border border-gray-200/50">
-                                    {req.leave_type}
-                                </span>
-                            </td>
+                {rejectId && (
+                    <div className="fixed inset-0 bg-black/20 flex items-center justify-center z-50">
+                        <div className="bg-white rounded-xl border border-zinc-200 p-6 w-full max-w-md mx-4 space-y-4">
+                            <p className="text-sm font-semibold text-zinc-900">Rejection Reason</p>
+                            <textarea autoFocus rows={3} value={reason} onChange={e => setReason(e.target.value)}
+                                placeholder="Explain the reason for rejection…"
+                                className="w-full px-3 py-2 text-sm border border-zinc-300 rounded-md outline-none focus:border-zinc-500 focus:ring-2 focus:ring-zinc-200 resize-none" />
+                            <div className="flex gap-2 justify-end">
+                                <button onClick={() => { setRejectId(null); setReason(""); }}
+                                    className="px-3 py-1.5 text-sm text-zinc-600 border border-zinc-200 rounded-md hover:text-zinc-900 transition">Cancel</button>
+                                <button onClick={submitReject} disabled={!reason.trim() || busy}
+                                    className="px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white text-sm font-medium rounded-md transition disabled:opacity-60">
+                                    Confirm Rejection
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                )}
 
-                            {/* Timeline Span */}
-                            <td className="py-4 px-6 font-medium text-gray-500 text-xs">
-                                {req.start_date} &rarr; {req.end_date}
-                            </td>
-
-                            {/* Days Total count */}
-                            <td className="py-4 px-6">
-                                <span className="font-bold text-gray-800">
-                                    {parseFloat(req.days_count).toFixed(1)} d
-                                </span>
-                            </td>
-
-                            {/* Context justification Text */}
-                            <td className="py-4 px-6 max-w-xs truncate">
-                                <span className="text-xs text-gray-400 font-medium italic">
-                                    "{req.reason}"
-                                </span>
-                            </td>
-
-                            {/* Inline Control Buttons */}
-                            <td className="py-4 px-6">
-                                <div className="flex items-center justify-end gap-2">
-                                    <button
-                                        onClick={() => handleAction(req.id, "approved")}
-                                        disabled={actionLoading !== null}
-                                        className="px-3 py-1.5 bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold rounded-lg transition-colors disabled:opacity-40"
-                                    >
-                                        {actionLoading === req.id + "approved" ? "..." : "Approve"}
-                                    </button>
-                                    <button
-                                        onClick={() => handleAction(req.id, "rejected")}
-                                        disabled={actionLoading !== null}
-                                        className="px-3 py-1.5 bg-rose-500 hover:bg-rose-600 text-white text-xs font-bold rounded-lg transition-colors disabled:opacity-40"
-                                    >
-                                        {actionLoading === req.id + "rejected" ? "..." : "Reject"}
-                                    </button>
-                                </div>
-                            </td>
-                        </tr>
-                    ))}
-                </tbody>
-            </table>
-        </div>
+                {loading ? (
+                    <div className="flex justify-center py-12"><div className="w-5 h-5 border-2 border-zinc-200 border-t-zinc-800 rounded-full animate-spin" /></div>
+                ) : requests.length === 0 ? (
+                    <div className="bg-white rounded-xl border border-zinc-200 p-10 text-center text-sm text-zinc-400">No leave requests awaiting HR approval.</div>
+                ) : (
+                    <div className="bg-white rounded-xl border border-zinc-200 overflow-hidden">
+                        <div className="px-6 py-4 border-b border-zinc-100">
+                            <p className="text-sm font-semibold text-zinc-900">Pending HR Approval</p>
+                            <p className="text-xs text-zinc-400 mt-0.5">{requests.length} request{requests.length !== 1 ? "s" : ""} awaiting final validation</p>
+                        </div>
+                        <table className="w-full text-left text-sm">
+                            <thead className="bg-zinc-50 border-b border-zinc-100">
+                                <tr>{["Employee", "Type", "Period", "Days", "Reason", "Actions"].map(h => (
+                                    <th key={h} className="px-4 py-3 text-[11px] font-semibold text-zinc-500 uppercase tracking-wider">{h}</th>
+                                ))}</tr>
+                            </thead>
+                            <tbody className="divide-y divide-zinc-50">
+                                {requests.map(r => (
+                                    <tr key={r.id} className="hover:bg-zinc-50 transition-colors">
+                                        <td className="px-4 py-3 font-medium text-zinc-800">{r.employee_name}</td>
+                                        <td className="px-4 py-3 text-zinc-500">{r.leave_type}</td>
+                                        <td className="px-4 py-3 text-zinc-500 whitespace-nowrap">{r.start_date} → {r.end_date}</td>
+                                        <td className="px-4 py-3 text-zinc-500">{r.days_count}</td>
+                                        <td className="px-4 py-3 text-zinc-400 max-w-xs truncate">{r.reason || "—"}</td>
+                                        <td className="px-4 py-3">
+                                            <div className="flex gap-2">
+                                                <button onClick={() => approve(r.id)} disabled={busy}
+                                                    className="px-2.5 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-medium rounded transition disabled:opacity-60">
+                                                    Approve
+                                                </button>
+                                                <button onClick={() => setRejectId(r.id)} disabled={busy}
+                                                    className="px-2.5 py-1 bg-red-50 hover:bg-red-100 text-red-700 text-xs font-medium rounded transition disabled:opacity-60">
+                                                    Reject
+                                                </button>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                )}
+            </div>
+        </DashboardLayout>
     );
-};
-
-export default HRDashboard;
+}

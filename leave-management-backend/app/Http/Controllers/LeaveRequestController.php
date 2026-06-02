@@ -1,304 +1,319 @@
 <?php
 
 namespace App\Http\Controllers;
-// 2 | 2 | 03.02.2026 | 09.02.2026 | 6
+
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
-use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
-use App\Models\User;
+use Carbon\Carbon;
+use Carbon\CarbonPeriod;
 
 class LeaveRequestController extends Controller
 {
-    public function count_days($start_day, $end_day) {
-        $start = \Carbon\Carbon::parse($start_day);
-        $end = \Carbon\Carbon::parse($end_day);
+    // ── Helpers ──────────────────────────────────────────────────────────────
 
-        $period = \Carbon\CarbonPeriod::create($start, $end);
-        $days_count = 0;
+    private function computeDays(string $start, string $end): int
+    {
+        $year = Carbon::parse($start)->year;
+        $holidays = DB::table('holidays')
+            ->where('year', $year)
+            ->pluck('date')
+            ->map(fn($d) => Carbon::parse($d)->toDateString())
+            ->toArray();
 
-        foreach ($period as $date) {
-            // 1. Skip weekends
-            if ($date->isWeekend()) {
-                continue;
-            }
-
-            // 2. Check holiday (ensure format is exactly YYYY-MM-DD)
-            $formattedDate = $date->toDateString(); 
-            
-            $isHoliday = DB::table('holidays')
-                ->whereDate('date', $formattedDate)
-                ->exists();
-
-            if ($isHoliday) {
-                continue; // Skip this day if it's a holiday
-            }
-
-            $days_count++;
+        $count = 0;
+        foreach (CarbonPeriod::create($start, $end) as $date) {
+            if ($date->isWeekend()) continue;
+            if (in_array($date->toDateString(), $holidays)) continue;
+            $count++;
         }
-
-        return $days_count;
+        return $count;
     }
 
-    public function store(Request $request) {
-        $user = auth()->user(); // Fetches currently logged in employee profile metadata
-        $validate = validator::make($request->all(),[
+    private function notify(int $userId, string $type, string $message, ?int $leaveRequestId = null): void
+    {
+        DB::table('notifications')->insert([
+            'user_id'          => $userId,
+            'leave_request_id' => $leaveRequestId,
+            'type'             => $type,
+            'message'          => $message,
+            'created_at'       => now(),
+            'updated_at'       => now(),
+        ]);
+    }
+
+    // ── Employee endpoints ────────────────────────────────────────────────────
+
+    public function store(Request $request)
+    {
+        $data = $request->validate([
             'leave_type_id' => 'required|exists:leave_types,id',
             'start_date'    => 'required|date|after_or_equal:today',
-            'end_date'      => 'required|date|after:start_date',
-            'reason'        => 'nullable|string|max:500',
+            'end_date'      => 'required|date|after_or_equal:start_date',
+            'reason'        => 'nullable|string|max:1000',
         ]);
-
-
-
-        if ($validate->fails()) {
-            return response()->json(['errors' => $validate->errors()], 422);
-        }
-
-
-
-        // 💡 1. MOROCCAN LABOR CODE GATEKEEPER: Check 6 Months continuous service
-        if (!$user->hired_at) {
-            return response()->json([
-                'error' => 'Your hiring date is not configured. Please contact HR to update your profile.'
-            ], 403);
-        }
-
-        // Parse the date with Carbon to compute precise month differences
-        $hiringDate = \Carbon\Carbon::parse($user->hired_at);
-        $monthsOfService = $hiringDate->diffInMonths(now());
-
-        if ($monthsOfService < 6) {
-            return response()->json([
-                'error' => "According to Moroccan Labor Code, you become eligible for paid annual leave only after completing 6 months of continuous service. You currently have {$monthsOfService} months of service."
-            ], 403);
-        }
-
-        // ... The rest of your code (Service staff checks, SQL Inserts, Notifications) runs smoothly below here ...
-
-        // check if imployee have request during these dates
-        $isOverlap = DB::table('leave_requests')
-            ->where('user_id', auth()->id()) 
-            ->whereIn('status', ['pending', 'approved']) 
-            ->where('start_date', '<=', $request->end_date) 
-            ->where('end_date', '>=', $request->start_date) 
-            ->exists(); // Returns true or false
-
-        if ($isOverlap) {
-            return response()->json(["error" => "You already have a request during these dates" ], 400);
-        }
-
-        //this function to count days exclude holidays and weekend
-        $days_count = $this->count_days($request->start_date, $request->end_date);
-
-        // 1. Use value() to get the actual boolean/number
-        $is_balance_based = DB::table('leave_types')
-            ->where('id', $request->leave_type_id)
-            ->value('is_balance_based');
-
-        if($is_balance_based) {
-
-            $user_balance = DB::table('leave_balances') 
-                ->where('user_id', auth()->id())
-                ->where('leave_type_id', $request->leave_type_id)
-                ->value('remaining_days');
-
-            if (is_null($user_balance)) {
-                return response()->json(['error' => 'No balance found for this leave type'], 400);
-            }
-
-            $pending_days = DB::table('leave_requests')
-                ->where('user_id', auth()->id())
-                ->where('leave_type_id', $request->leave_type_id)
-                ->where('status', 'pending')
-                ->sum('days_count');
-
-            if (($days_count + $pending_days) > $user_balance) {
-                return response()->json(['error' => 'Your balance is insufficient'], 400);
-            }
-        }
-
-        // 1. Get the min_active_staff configuration limit for this specific service
-        $service = DB::table('services')
-            ->where('id', $user->id_service)
-            ->first();
-
-        if ($service) {
-            // 2. Count how many total employees are registered in this service department
-            $totalServiceStaff = DB::table('users')
-                ->where('id_service', $user->id_service)
-                ->count();
-
-            // 3. Count how many distinct colleagues are already away OR holding a spot on these dates
-            $activeOnLeave = DB::table('leave_requests')
-                ->join('users', 'leave_requests.user_id', '=', 'users.id')
-                ->where('users.id_service', $user->id_service)
-                ->whereIn('leave_requests.status', ['approved', 'pending'])
-                ->where('leave_requests.start_date', '<=', $request->end_date)
-                ->where('leave_requests.end_date', '>=', $request->start_date)
-                ->count(DB::raw('DISTINCT leave_requests.user_id')); // Counts unique staff members
-
-            // 4. Calculate if adding THIS request drops the team layout below the minimum threshold
-            $currentAvailableStaff = $totalServiceStaff - $activeOnLeave;
-
-            if (($currentAvailableStaff - 1) < $service->min_active_staff) {
-                return response()->json([
-                    'error' => "Cannot submit request. Your service requires a minimum of {$service->min_active_staff} active employees on duty. Too many staff members have overlapping requests during this timeframe."
-                ], 422);
-            }
-        }
 
         $user = auth()->user();
 
-        $leave_request_id = DB::table('leave_requests')->insertGetId([
+        // 1. 6-month service requirement
+        if (!$user->hired_at || Carbon::parse($user->hired_at)->diffInMonths(now()) < 6) {
+            return response()->json(['error' => 'You must have at least 6 months of service to submit a leave request.'], 403);
+        }
+
+        $days = $this->computeDays($data['start_date'], $data['end_date']);
+
+        if ($days === 0) {
+            return response()->json(['error' => 'The selected date range contains no working days.'], 422);
+        }
+
+        // 2. Overlap check
+        $overlap = DB::table('leave_requests')
+            ->where('user_id', $user->id)
+            ->whereIn('status', ['pending_supervisor', 'pending_hr', 'approved'])
+            ->where('start_date', '<=', $data['end_date'])
+            ->where('end_date', '>=', $data['start_date'])
+            ->exists();
+
+        if ($overlap) {
+            return response()->json(['error' => 'You already have a leave request overlapping these dates.'], 422);
+        }
+
+        $leaveType = DB::table('leave_types')->where('id', $data['leave_type_id'])->first();
+
+        // ── Sick leave: auto-approve, skip balance & staffing checks ─────────
+        if (!$leaveType->is_paid) {
+            $id = DB::table('leave_requests')->insertGetId([
+                'user_id'       => $user->id,
+                'leave_type_id' => $data['leave_type_id'],
+                'start_date'    => $data['start_date'],
+                'end_date'      => $data['end_date'],
+                'days_count'    => $days,
+                'status'        => 'approved',
+                'reason'        => $data['reason'] ?? null,
+                'created_at'    => now(),
+                'updated_at'    => now(),
+            ]);
+
+            // Notify supervisor and HR
+            $this->notify($user->supervisor_id, 'leave_submitted',
+                "{$user->name} submitted a sick leave request ({$days} day(s)).", $id);
+
+            $hr = DB::table('users')->where('role', 'hr')->first();
+            if ($hr) {
+                $this->notify($hr->id, 'leave_submitted',
+                    "{$user->name} submitted a sick leave request ({$days} day(s)).", $id);
+            }
+
+            return response()->json(['message' => 'Sick leave submitted and auto-approved.'], 201);
+        }
+
+        // ── Paid leave ────────────────────────────────────────────────────────
+
+        // 3. Balance check
+        $year    = Carbon::parse($data['start_date'])->year;
+        $balance = DB::table('leave_balances')
+            ->where('user_id', $user->id)
+            ->where('leave_type_id', $data['leave_type_id'])
+            ->where('year', $year)
+            ->first();
+
+        if (!$balance) {
+            return response()->json(['error' => 'No leave balance found for this leave type.'], 422);
+        }
+
+        $remaining = $balance->initial_days - $balance->used_days;
+        if ($remaining < $days) {
+            return response()->json(['error' => 'Solde insuffisant.'], 422);
+        }
+
+        // 4. Staffing check
+        $service = DB::table('services')->where('id', $user->service_id)->first();
+        if ($service) {
+            $totalStaff = DB::table('users')->where('service_id', $user->service_id)->count();
+            $absent     = DB::table('leave_requests')
+                ->join('users', 'leave_requests.user_id', '=', 'users.id')
+                ->where('users.service_id', $user->service_id)
+                ->where('leave_requests.status', 'approved')
+                ->where('leave_requests.start_date', '<=', $data['end_date'])
+                ->where('leave_requests.end_date', '>=', $data['start_date'])
+                ->distinct('leave_requests.user_id')
+                ->count('leave_requests.user_id');
+
+            if (($totalStaff - $absent - 1) < $service->min_active_staff) {
+                return response()->json(['error' => 'Effectif minimum du service non respecté.'], 422);
+            }
+        }
+
+        // 5. Determine initial status:
+        //    If supervisor's own supervisor is HR → go straight to pending_hr
+        $supervisor        = DB::table('users')->where('id', $user->supervisor_id)->first();
+        $supervisorIsHr    = $supervisor && $supervisor->role === 'hr';
+        $initialStatus     = $supervisorIsHr ? 'pending_hr' : 'pending_supervisor';
+
+        $id = DB::table('leave_requests')->insertGetId([
             'user_id'       => $user->id,
-            'leave_type_id' => $request->leave_type_id,
-            'start_date'    => $request->start_date,
-            'end_date'      => $request->end_date,
-            'days_count'    => $days_count,
-            'reason'        => $request->reason,
-            'status'        => 'pending',
-            'supervisor_id' => $user->supervisor_id, 
+            'leave_type_id' => $data['leave_type_id'],
+            'start_date'    => $data['start_date'],
+            'end_date'      => $data['end_date'],
+            'days_count'    => $days,
+            'status'        => $initialStatus,
+            'reason'        => $data['reason'] ?? null,
             'created_at'    => now(),
             'updated_at'    => now(),
         ]);
 
-        DB::table('notifications')->insert([
-            'user_id' => $user->supervisor_id,
-            'leave_request_id' => $leave_request_id,
-            'type' => 'leave_created',
-            'message' => 'Employee submitted a new leave request',
-            'created_at' => now(),
+        $this->notify($user->supervisor_id, 'leave_submitted',
+            "{$user->name} submitted a leave request ({$days} day(s)) awaiting your approval.", $id);
+
+        return response()->json(['message' => 'Leave request submitted successfully.'], 201);
+    }
+
+    public function cancel($id)
+    {
+        $user    = auth()->user();
+        $request = DB::table('leave_requests')->where('id', $id)->where('user_id', $user->id)->first();
+
+        if (!$request) {
+            return response()->json(['error' => 'Request not found.'], 404);
+        }
+
+        if (!in_array($request->status, ['pending_supervisor', 'pending_hr', 'approved'])) {
+            return response()->json(['error' => 'This request cannot be cancelled.'], 422);
+        }
+
+        DB::table('leave_requests')->where('id', $id)->update([
+            'status'     => 'cancelled',
             'updated_at' => now(),
         ]);
 
-        return response()->json(['message' => 'Leave request submitted successfully!'], 201);
+        // Restore balance if it was approved
+        if ($request->status === 'approved') {
+            $year = Carbon::parse($request->start_date)->year;
+            DB::table('leave_balances')
+                ->where('user_id', $user->id)
+                ->where('leave_type_id', $request->leave_type_id)
+                ->where('year', $year)
+                ->decrement('used_days', $request->days_count);
+        }
 
+        // Notify supervisor and HR
+        $this->notify($user->supervisor_id, 'leave_cancelled',
+            "{$user->name} cancelled their leave request.", $id);
+
+        $hr = DB::table('users')->where('role', 'hr')->first();
+        if ($hr) {
+            $this->notify($hr->id, 'leave_cancelled',
+                "{$user->name} cancelled their leave request.", $id);
+        }
+
+        return response()->json(['message' => 'Leave request cancelled.']);
     }
 
-    public function leaveRequests() {
+    public function myRequests()
+    {
         $requests = DB::table('leave_requests')
-            // 1. FIXED: Join using supervisor_id instead of manager_id
-            ->leftJoin('users', 'users.id', '=', 'leave_requests.supervisor_id')
             ->join('leave_types', 'leave_requests.leave_type_id', '=', 'leave_types.id')
+            ->leftJoin('users as approver', 'leave_requests.approved_by', '=', 'approver.id')
             ->where('leave_requests.user_id', auth()->id())
+            ->orderByDesc('leave_requests.created_at')
             ->select(
+                'leave_requests.id',
                 'leave_types.name as leave_type',
-                'leave_requests.created_at',
-                'leave_requests.status',
-                'leave_requests.start_date', // Added for range display
+                'leave_requests.start_date',
                 'leave_requests.end_date',
+                'leave_requests.days_count',
+                'leave_requests.status',
                 'leave_requests.reason',
-                'users.name as approved_by' // This will now correctly return the supervisor's name!
+                'leave_requests.rejection_reason',
+                'approver.name as approved_by',
+                'leave_requests.created_at',
             )
-            ->orderBy('leave_requests.created_at', 'desc')
             ->get();
-            \Log::info("request ", [
-            'user_id' => auth()->id(),
-            'request' => $requests
-        ]);
-        // Keeping your standard structural json wrap layout response
+
         return response()->json(['my_requests' => $requests]);
     }
 
-    public function myBalances() {
-        $balance = DB::table('leave_balances')
+    public function myBalances()
+    {
+        $year     = now()->year;
+        $balances = DB::table('leave_balances')
             ->join('leave_types', 'leave_balances.leave_type_id', '=', 'leave_types.id')
             ->where('leave_balances.user_id', auth()->id())
+            ->where('leave_balances.year', $year)
             ->select(
                 'leave_types.name as leave_type',
-                'leave_balances.remaining_days',
-                'leave_balances.used_days'
+                'leave_balances.initial_days',
+                'leave_balances.used_days',
+                DB::raw('(leave_balances.initial_days - leave_balances.used_days) as remaining_days')
             )
             ->get();
-        return response()->json(['myBalance' => $balance]);
+
+        return response()->json(['balances' => $balances]);
     }
-    public function employeeData() {
-        // 1. Automatically grab the logged-in user's ID
-        $userId = auth()->id();
 
-        if (!$userId) {
-            return response()->json(['error' => 'Unauthenticated'], 401);
-        }
-
-        // 2. Fetch General Information & Service details (Removed the sites join)
-        $employeeInfo = DB::table('users')
-            ->leftJoin('services', 'users.id_service', '=', 'services.id')
-            ->where('users.id', $userId)
-            ->select(
-                'users.name as employee_name',
-                'users.role', 
-                'users.email',
-                'services.name as service_name'
-            )
-            ->first();
-
-        if (!$employeeInfo) {
-            return response()->json(['error' => 'Employee details not found'], 404);
-        }
-
-        // 3. Calculate Time Off Statistics for this authenticated user
-        $leaveStats = DB::table('leave_requests')
-            ->where('user_id', $userId)
-            ->select(
-                // Sum of days for fully validated/completed requests
-                DB::raw("SUM(CASE WHEN status = 'approved' THEN days_count ELSE 0 END) as days_approved"),
-                
-                // Sum of days for ALL pending phases (awaiting manager OR awaiting HR validation)
-                DB::raw("SUM(CASE WHEN status IN ('pending', 'pending_hr') THEN days_count ELSE 0 END) as days_awaiting_approval")
-            )
-            ->first();
-
-        // 4. Get total remaining days across balances
-        $totalRemainingDays = DB::table('leave_balances')
-            ->where('user_id', $userId)
-            ->sum('remaining_days');
-
-        // 5. Build the final clean dataset for your frontend card element
-        return response()->json([
-            'general_info' => [
-                'name'    => $employeeInfo->employee_name,
-                'role'    => $employeeInfo->role,
-                'email'   => $employeeInfo->email,
-                'service' => $employeeInfo->service_name ?? 'N/A',
-            ],
-            'time_off' => [
-                'days_approved'          => floatval($leaveStats->days_approved ?? 0),
-                'days_awaiting_approval' => floatval($leaveStats->days_awaiting_approval ?? 0),
-                'days_remaining'         => floatval($totalRemainingDays ?? 0),
-            ]
-        ]);
-    }
-    
-    public function getTeam()
+    public function dashboardData()
     {
         $user = auth()->user();
+        $year = now()->year;
 
-        $query = User::where('id', '!=', $user->id)
-            ->with('service');
+        $service = DB::table('services')->where('id', $user->service_id)->value('name');
 
-        if ($user->role === 'hr') {
-            // HR sees everyone
-        } elseif ($user->role === 'supervisor') {
-            // supervisor sees same service only
-            $query->where('id_service', $user->id_service);
-        } else {
-            // employee sees same service only
-            $query->where('id_service', $user->id_service);
+        $stats = DB::table('leave_requests')
+            ->where('user_id', $user->id)
+            ->selectRaw("
+                SUM(CASE WHEN status = 'approved' THEN days_count ELSE 0 END) as days_approved,
+                SUM(CASE WHEN status IN ('pending_supervisor','pending_hr') THEN days_count ELSE 0 END) as days_awaiting
+            ")
+            ->first();
+
+        $remaining = DB::table('leave_balances')
+            ->where('user_id', $user->id)
+            ->where('year', $year)
+            ->selectRaw('SUM(initial_days - used_days) as remaining')
+            ->value('remaining') ?? 0;
+
+        return response()->json([
+            'general_info' => [
+                'name'    => $user->name,
+                'role'    => $user->role,
+                'email'   => $user->email,
+                'service' => $service ?? 'N/A',
+            ],
+            'time_off' => [
+                'days_approved'  => (int) ($stats->days_approved ?? 0),
+                'days_awaiting'  => (int) ($stats->days_awaiting ?? 0),
+                'days_remaining' => (int) $remaining,
+            ],
+        ]);
+    }
+
+    public function getTeam()
+    {
+        $user  = auth()->user();
+        $query = DB::table('users')
+            ->leftJoin('services', 'users.service_id', '=', 'services.id')
+            ->where('users.id', '!=', $user->id)
+            ->select('users.id', 'users.name', 'users.email', 'users.role', 'users.supervisor_id', 'services.name as service');
+
+        if ($user->role !== 'hr') {
+            $query->where('users.service_id', $user->service_id);
         }
 
-        $team = $query->get();
+        $team = $query->get()->map(fn($m) => [
+            ...(array) $m,
+            'is_my_supervisor' => $m->supervisor_id === null ? false : ($m->id === $user->supervisor_id),
+        ]);
 
-        return response()->json($team->map(function ($member) use ($user) {
-            return [
-                'id'             => $member->id,
-                'name'           => $member->name,
-                'email'          => $member->email,
-                'role'           => $member->role,
-                'service'        => $member->service,
-                'is_supervisor'  => $member->role === 'supervisor',
-                'is_my_supervisor' => $member->id === $user->supervisor_id,
-            ];
-        }));
+        return response()->json($team);
+    }
+
+    public function holidays()
+    {
+        $holidays = DB::table('holidays')->orderBy('date')->get();
+        return response()->json(['holidays' => $holidays]);
+    }
+
+    public function leaveTypes()
+    {
+        return response()->json(DB::table('leave_types')->get());
     }
 }

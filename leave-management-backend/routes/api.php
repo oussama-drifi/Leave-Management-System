@@ -1,45 +1,65 @@
 <?php
 
-use App\Http\Controllers\Api\AuthController;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
-use App\Http\Middleware\RoleMiddleware;
+use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\LeaveRequestController;
 use App\Http\Controllers\ManagerLeaveController;
-use App\Http\Controllers\HRLeaveContoller;
+use App\Http\Controllers\HRLeaveController;
+use App\Http\Controllers\DocumentRequestController;
+use App\Http\Controllers\EmployeeController;
 use App\Http\Controllers\leaveNotificationController;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-Route::middleware('auth:sanctum')->get('/user', function (Request $request) {
-    return $request->user();
-});
+
+// ── Auth ──────────────────────────────────────────────────────────────────────
+Route::post('/login',  [AuthController::class, 'login']);
+Route::post('/logout', [AuthController::class, 'logout'])->middleware('auth:sanctum');
+Route::middleware('auth:sanctum')->get('/user', fn(Request $r) => $r->user());
+
+// ── All authenticated roles ───────────────────────────────────────────────────
 Route::middleware(['auth:sanctum', 'role:employee,supervisor,hr'])->group(function () {
-    Route::get('/leave-types', function () {
-        $types = DB::table('leave_types')->get();
-        return response()->json($types); 
-    });
+    Route::get('/leave-types',      [LeaveRequestController::class, 'leaveTypes']);
+    Route::get('/company-holidays', [LeaveRequestController::class, 'holidays']);
+    Route::get('/team',             [LeaveRequestController::class, 'getTeam']);
+    Route::get('/dashboard-data',   [LeaveRequestController::class, 'dashboardData']);
 
-    Route::get('/my-leave-requests', [LeaveRequestController::class, 'leaveRequests']);
+    Route::get('/my-leave-requests',                [LeaveRequestController::class, 'myRequests']);
+    Route::post('/leave-requests',                  [LeaveRequestController::class, 'store']);
+    Route::patch('/leave-requests/{id}/cancel',     [LeaveRequestController::class, 'cancel']);
+
     Route::get('/my-balances', [LeaveRequestController::class, 'myBalances']);
-    Route::post('/leave-requests', [LeaveRequestController::class, 'store']);
-    Route::get('dashboard-data', [LeaveRequestController::class, 'employeeData']);
 
-    Route::get('/my-notifications', [leaveNotificationController::class, 'myNotifications']);
+    Route::get('/my-document-requests',  [DocumentRequestController::class, 'myRequests']);
+    Route::post('/document-requests',    [DocumentRequestController::class, 'store']);
+
+    Route::get('/my-notifications',         [leaveNotificationController::class, 'myNotifications']);
     Route::post('/notifications/{id}/read', [leaveNotificationController::class, 'readNotification']);
 
-    Route::get('/company-holidays', function() {
-        $holidays = DB::table('holidays')->get();
-        return response()->json(['holidays' => $holidays]);
-    });
-    Route::get('team-work', [LeaveRequestController::class, 'getTeam']);
+    Route::get('/documents', fn() => response()->json(DB::table('documents')->get()));
+    Route::get('/services',  fn() => response()->json(DB::table('services')->get()));
 });
 
+// ── Supervisor ────────────────────────────────────────────────────────────────
 Route::middleware(['auth:sanctum', 'role:supervisor'])->group(function () {
-    Route::post('/leave/approve/{id}', [ManagerLeaveController::class, 'approve']);
-    Route::post('/leave/reject/{id}', [ManagerLeaveController::class, 'reject']);
-    Route::get('/leave-requests/pending', [ManagerLeaveController::class, 'pendingRequests']);
+    Route::get('/supervisor/pending',        [ManagerLeaveController::class, 'pendingRequests']);
+    Route::post('/supervisor/approve/{id}',  [ManagerLeaveController::class, 'approve']);
+    Route::post('/supervisor/reject/{id}',   [ManagerLeaveController::class, 'reject']);
 });
 
-Route::middleware(['auth:sanctum', 'role:hr'])->group( function () {
-    Route::get('/hr/pending', [HRLeaveContoller::class, 'hrPendingRequests']);
-    Route::post('/hr/validate/{id}', [HRLeaveContoller::class, 'hrValidate']);
+// ── HR ────────────────────────────────────────────────────────────────────────
+Route::middleware(['auth:sanctum', 'role:hr'])->group(function () {
+    Route::get('/hr/leave/pending',              [HRLeaveController::class, 'pendingRequests']);
+    Route::post('/hr/leave/approve/{id}',        [HRLeaveController::class, 'approve']);
+    Route::post('/hr/leave/reject/{id}',         [HRLeaveController::class, 'reject']);
+
+    Route::get('/hr/document-requests/pending',          [DocumentRequestController::class, 'pending']);
+    Route::post('/hr/document-requests/{id}/approve',    [DocumentRequestController::class, 'approve']);
+    Route::post('/hr/document-requests/{id}/reject',     [DocumentRequestController::class, 'reject']);
+
+    Route::get('/hr/employees',                          [EmployeeController::class, 'index']);
+    Route::post('/hr/employees',                         [EmployeeController::class, 'store']);
+    Route::get('/hr/employees/{id}',                     [EmployeeController::class, 'show']);
+    Route::put('/hr/employees/{id}',                     [EmployeeController::class, 'update']);
+    Route::delete('/hr/employees/{id}',                  [EmployeeController::class, 'destroy']);
+    Route::get('/hr/services/{serviceId}/supervisors',   [EmployeeController::class, 'supervisorsForService']);
 });
