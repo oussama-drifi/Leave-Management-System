@@ -24,7 +24,7 @@ class ManagerLeaveController extends Controller
         $pending = DB::table('leave_requests')
             ->join('users', 'leave_requests.user_id', '=', 'users.id')
             ->join('leave_types', 'leave_requests.leave_type_id', '=', 'leave_types.id')
-            ->where('leave_requests.status', 'pending_supervisor')
+            ->whereIn('leave_requests.status', ['pending_supervisor', 'rejected'])
             ->where('users.supervisor_id', auth()->id())
             ->orderBy('leave_requests.created_at')
             ->select(

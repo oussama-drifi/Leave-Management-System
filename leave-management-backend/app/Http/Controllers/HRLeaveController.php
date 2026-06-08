@@ -25,7 +25,7 @@ class HRLeaveController extends Controller
         $pending = DB::table('leave_requests')
             ->join('users', 'leave_requests.user_id', '=', 'users.id')
             ->join('leave_types', 'leave_requests.leave_type_id', '=', 'leave_types.id')
-            ->where('leave_requests.status', 'pending_hr')
+            ->whereIn('leave_requests.status', ['pending_hr', 'rejected'])
             ->orderBy('leave_requests.created_at')
             ->select(
                 'leave_requests.id',
@@ -35,6 +35,8 @@ class HRLeaveController extends Controller
                 'leave_requests.end_date',
                 'leave_requests.days_count',
                 'leave_requests.reason',
+                'leave_requests.rejection_reason',
+                'leave_requests.status',
                 'leave_requests.created_at',
             )
             ->get();

@@ -48,17 +48,14 @@ export default function SupervisorDashboard() {
                     </div>
                 )}
 
-                {/* Reject modal */}
                 {rejectId && (
                     <div className="fixed inset-0 bg-black/20 flex items-center justify-center z-50">
                         <div className="bg-white rounded-xl border border-zinc-200 p-6 w-full max-w-md mx-4 space-y-4">
                             <p className="text-sm font-semibold text-zinc-900">Rejection Reason</p>
-                            <textarea
-                                autoFocus rows={3} value={reason}
+                            <textarea autoFocus rows={3} value={reason}
                                 onChange={e => setReason(e.target.value)}
                                 placeholder="Explain the reason for rejection…"
-                                className="w-full px-3 py-2 text-sm border border-zinc-300 rounded-md outline-none focus:border-zinc-500 focus:ring-2 focus:ring-zinc-200 resize-none"
-                            />
+                                className="w-full px-3 py-2 text-sm border border-zinc-300 rounded-md outline-none focus:border-zinc-500 focus:ring-2 focus:ring-zinc-200 resize-none" />
                             <div className="flex gap-2 justify-end">
                                 <button onClick={() => { setRejectId(null); setReason(""); }}
                                     className="px-3 py-1.5 text-sm text-zinc-600 hover:text-zinc-900 border border-zinc-200 rounded-md transition">
@@ -76,38 +73,46 @@ export default function SupervisorDashboard() {
                 {loading ? (
                     <div className="flex justify-center py-12"><div className="w-5 h-5 border-2 border-zinc-200 border-t-zinc-800 rounded-full animate-spin" /></div>
                 ) : requests.length === 0 ? (
-                    <div className="bg-white rounded-xl border border-zinc-200 p-10 text-center text-sm text-zinc-400">No pending requests.</div>
+                    <div className="bg-white rounded-xl border border-zinc-200 p-10 text-center text-sm text-zinc-400">No requests.</div>
                 ) : (
                     <div className="bg-white rounded-xl border border-zinc-200 overflow-hidden">
                         <div className="px-6 py-4 border-b border-zinc-100">
-                            <p className="text-sm font-semibold text-zinc-900">Pending Requests</p>
-                            <p className="text-xs text-zinc-400 mt-0.5">{requests.length} awaiting your decision</p>
+                            <p className="text-sm font-semibold text-zinc-900">Team Leave Requests</p>
+                            <p className="text-xs text-zinc-400 mt-0.5">{requests.filter(r => r.status === 'pending_supervisor').length} pending · {requests.filter(r => r.status === 'rejected').length} rejected</p>
                         </div>
                         <table className="w-full text-left text-sm">
                             <thead className="bg-zinc-50 border-b border-zinc-100">
-                                <tr>{["Employee", "Type", "Period", "Days", "Reason", "Actions"].map(h => (
+                                <tr>{["Employee", "Type", "Period", "Days", "Notes", ""].map(h => (
                                     <th key={h} className="px-4 py-3 text-[11px] font-semibold text-zinc-500 uppercase tracking-wider">{h}</th>
                                 ))}</tr>
                             </thead>
                             <tbody className="divide-y divide-zinc-50">
                                 {requests.map(r => (
-                                    <tr key={r.id} className="hover:bg-zinc-50 transition-colors">
+                                    <tr key={r.id} className={`transition-colors ${r.status === 'rejected' ? 'opacity-60' : 'hover:bg-zinc-50'}`}>
                                         <td className="px-4 py-3 font-medium text-zinc-800">{r.employee_name}</td>
                                         <td className="px-4 py-3 text-zinc-500">{r.leave_type_label}</td>
                                         <td className="px-4 py-3 text-zinc-500 whitespace-nowrap">{r.start_date} → {r.end_date}</td>
                                         <td className="px-4 py-3 text-zinc-500">{r.days_count}</td>
-                                        <td className="px-4 py-3 text-zinc-400 max-w-xs truncate">{r.reason || "—"}</td>
+                                        <td className="px-4 py-3 text-zinc-400 max-w-xs truncate">
+                                            {r.status === 'rejected' && r.rejection_reason
+                                                ? <span className="text-red-500 text-xs">{r.rejection_reason}</span>
+                                                : r.reason || "—"}
+                                        </td>
                                         <td className="px-4 py-3">
-                                            <div className="flex gap-2">
-                                                <button onClick={() => approve(r.id)} disabled={busy}
-                                                    className="px-2.5 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-medium rounded transition disabled:opacity-60">
-                                                    Approve
-                                                </button>
-                                                <button onClick={() => setRejectId(r.id)} disabled={busy}
-                                                    className="px-2.5 py-1 bg-red-50 hover:bg-red-100 text-red-700 text-xs font-medium rounded transition disabled:opacity-60">
-                                                    Reject
-                                                </button>
-                                            </div>
+                                            {r.status === 'rejected' ? (
+                                                <span className="inline-block px-2 py-0.5 bg-red-50 text-red-500 text-[11px] font-semibold rounded">Rejected</span>
+                                            ) : (
+                                                <div className="flex gap-2">
+                                                    <button onClick={() => approve(r.id)} disabled={busy}
+                                                        className="px-2.5 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-medium rounded transition disabled:opacity-60">
+                                                        Approve
+                                                    </button>
+                                                    <button onClick={() => setRejectId(r.id)} disabled={busy}
+                                                        className="px-2.5 py-1 bg-red-50 hover:bg-red-100 text-red-700 text-xs font-medium rounded transition disabled:opacity-60">
+                                                        Reject
+                                                    </button>
+                                                </div>
+                                            )}
                                         </td>
                                     </tr>
                                 ))}
