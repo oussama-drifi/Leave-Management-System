@@ -3,7 +3,7 @@ import { useAuth } from "../context/AuthContext";
 import { Link, useLocation } from "react-router-dom";
 import { readNotification } from "../services/employeeService";
 
-// ── Primitives ────────────────────────────────────────────────────────────────
+//  Primitives 
 const NavLink = ({ to, icon, label, isActive }) => (
     <Link to={to} className={`flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors ${isActive ? "bg-zinc-100 text-zinc-900" : "text-zinc-500 hover:text-zinc-900 hover:bg-zinc-50"}`}>
         {icon}{label}
@@ -14,7 +14,7 @@ const NavSection = ({ label }) => (
     <p className="px-3 pt-4 pb-1 text-[10px] font-semibold text-zinc-400 uppercase tracking-wider">{label}</p>
 );
 
-// ── Icons ─────────────────────────────────────────────────────────────────────
+
 const Icon = {
     dashboard: <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1" strokeWidth="2"/><rect x="14" y="3" width="7" height="7" rx="1" strokeWidth="2"/><rect x="3" y="14" width="7" height="7" rx="1" strokeWidth="2"/><rect x="14" y="14" width="7" height="7" rx="1" strokeWidth="2"/></svg>,
     requests:  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>,
